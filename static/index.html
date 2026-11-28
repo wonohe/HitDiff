@@ -1,0 +1,330 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Drum sounds app</title>
+  <link rel="stylesheet" href="/style.css" />
+  <link rel="manifest" href="/manifest.json" />
+  <meta name="theme-color" content="#14171d" />
+  <link rel="icon" href="/icons/icon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <svg viewBox="0 0 32 32" width="26" height="26" aria-hidden="true">
+        <ellipse cx="16" cy="11" rx="12" ry="4.5" fill="none" stroke="currentColor" stroke-width="2"/>
+        <path d="M4 11v10c0 2.5 5.4 4.5 12 4.5s12-2 12-4.5V11" fill="none" stroke="currentColor" stroke-width="2"/>
+        <path d="M7 16l2 7M25 16l-2 7M16 16v9" stroke="currentColor" stroke-width="1.5"/>
+      </svg>
+      <span>Drum sounds app</span>
+    </div>
+    <nav class="tabs" role="tablist">
+      <button class="tab active" data-view="library" role="tab">ライブラリ</button>
+      <button class="tab" data-view="import" role="tab">取り込み</button>
+      <button class="tab" data-view="compare" role="tab">比較 <span id="compareCount" class="badge">0</span></button>
+      <button class="tab" data-view="settings" role="tab" title="設定">⚙ 設定</button>
+    </nav>
+  </header>
+
+  <main>
+    <!-- ライブラリ -->
+    <section id="view-library" class="view active">
+      <div class="toolbar">
+        <input id="libSearch" type="search" placeholder="名前・メーカー・モデル・メモで検索" />
+        <select id="libCategory"><option value="">すべてのカテゴリ</option></select>
+        <button id="libCompareBtn" class="primary">選択したサウンドを比較</button>
+      </div>
+      <div id="libTags" class="tag-filter"></div>
+      <div id="libGrid" class="grid"></div>
+      <div id="libEmpty" class="empty hidden">
+        <p>まだサウンドがありません。</p>
+        <button class="primary" data-goto="import">サウンドを取り込む</button>
+      </div>
+    </section>
+
+    <!-- 取り込み -->
+    <section id="view-import" class="view">
+      <div class="panel source-panel" id="sourcePanel">
+        <div class="source-col">
+          <h3>ローカルファイル</h3>
+          <label class="dropzone" id="dropzone">
+            <input id="fileInput" type="file" accept="audio/*,.wav,.mp3,.m4a,.flac,.aif,.aiff,.ogg" hidden />
+            <span>ここに音声ファイルをドロップ<br /><small>または クリックして選択（WAV / MP3 / M4A / FLAC / AIFF）</small></span>
+          </label>
+        </div>
+        <div class="source-col">
+          <h3>YouTube</h3>
+          <div class="row">
+            <input id="ytUrl" type="url" placeholder="https://www.youtube.com/watch?v=..." />
+            <button id="ytFetch" class="primary">音声を取得</button>
+          </div>
+          <p class="hint">動画の音声をサーバーに取り込みます。取り込み後、計測したい部分だけを波形上で切り出せます。</p>
+        </div>
+      </div>
+
+      <div id="editor" class="hidden">
+        <div class="panel">
+          <div class="panel-head">
+            <h3>トリミング <small id="srcLabel"></small></h3>
+            <button id="discardImport" class="ghost">取り込みをやめる</button>
+          </div>
+          <div id="importTrim"></div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head"><h3>サウンド情報</h3></div>
+          <form id="importForm" class="info-form"></form>
+          <div class="actions">
+            <button id="saveSound" class="primary big">DB に保存</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 比較 -->
+    <section id="view-compare" class="view">
+      <div id="compareEmpty" class="empty">
+        <p>比較するサウンドが選択されていません。</p>
+        <button class="primary" data-goto="library">ライブラリから選択する</button>
+      </div>
+      <div id="compareBody" class="hidden">
+        <div class="panel">
+          <div class="compare-options">
+            <div id="compareLegend" class="legend"></div>
+            <div class="opts">
+              <label><input type="checkbox" id="optNormalize" checked /> 音量を揃える（ピーク正規化）</label>
+              <label><input type="checkbox" id="optAlign" checked /> 打音の頭を揃える</label>
+              <label>表示範囲
+                <select id="optRange">
+                  <option value="0.25">250 ms</option>
+                  <option value="0.5">500 ms</option>
+                  <option value="1">1 秒</option>
+                  <option value="2">2 秒</option>
+                  <option value="4">4 秒</option>
+                  <option value="0" selected>全体</option>
+                </select>
+              </label>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head">
+            <h3>波形（個別）</h3>
+            <div class="play-all">
+              <button id="playSeq" class="primary" title="選択したすべての音を、上から順番に再生します">▶ すべて順番に再生</button>
+              <button id="playMix" class="ghost" title="選択したすべての音を同時に再生します">▶ すべて同時に再生</button>
+              <button id="playStop" class="ghost">■ 停止</button>
+            </div>
+          </div>
+          <p class="hint">▶ でその音を最後まで再生します。波形をクリックすると、その位置から表示範囲の終わりまで再生します。「打音の頭を揃える」がオンのときは打音の位置から、「音量を揃える」がオンのときは音量を揃えて再生します。同時に再生するときは、音割れしないよう全体の音量を下げます。</p>
+          <div id="stackWaves"></div>
+        </div>
+
+        <div class="chart-grid">
+          <div class="panel">
+            <div class="panel-head"><h3>波形の重ね合わせ</h3></div>
+            <canvas id="overlayCanvas" class="chart"></canvas>
+          </div>
+          <div class="panel">
+            <div class="panel-head"><h3>音量エンベロープ（減衰の比較）</h3></div>
+            <canvas id="envCanvas" class="chart"></canvas>
+          </div>
+          <div class="panel wide">
+            <div class="panel-head"><h3>周波数スペクトラム（音色の比較）</h3><span class="hint">表示範囲内の平均スペクトラム。マウスを重ねると値を表示します</span></div>
+            <canvas id="specCanvas" class="chart tall"></canvas>
+          </div>
+          <div class="panel wide">
+            <div class="panel-head"><h3>スペクトログラム（周波数ごとの時間変化）</h3><span class="hint">横軸が時間、縦軸が周波数、色が強さです。マウスを重ねると値を表示します</span></div>
+            <div id="spectroRows"></div>
+            <div class="spectro-scale"><span id="spectroScaleLo">-70 dB</span><span class="bar"></span><span id="spectroScaleHi">0 dB</span><span class="muted" id="spectroScaleNote"></span></div>
+          </div>
+          <div class="panel wide">
+            <div class="panel-head">
+              <h3>帯域別の減衰</h3>
+              <div class="band-opts">
+                <select id="bandMode">
+                  <option value="band">帯域を選んでサウンドを比較</option>
+                  <option value="sound">サウンドを選んで全帯域を表示</option>
+                </select>
+                <div id="bandPick" class="band-pick"></div>
+              </div>
+            </div>
+            <canvas id="bandCanvas" class="chart tall"></canvas>
+            <p class="hint" id="bandHint"></p>
+            <div class="table-wrap"><table id="bandTable" class="metrics"></table></div>
+            <p class="hint">表は、帯域ごとに、その帯域のピークから -20 dB 下がるまでの時間です。「ノイズ」は、-20 dB 下がる前に録音のノイズに埋もれるため測定できないことを表します。「下がらず」は、音量が一定のまま下がらないこと（演奏が続いている、など）を表します。「&gt; ○ 秒」は、音の終わりまでに -20 dB 下がらなかったことを表します。</p>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head"><h3>数値比較</h3></div>
+          <div class="table-wrap"><table id="metricsTable" class="metrics"></table></div>
+          <p class="hint">減衰時間：エンベロープのピークから指定 dB 下がるまでの時間。ピーク周波数：スペクトラムで最も強い周波数（胴鳴りや基音の目安）。スペクトル重心：値が高いほど明るい音色の目安。</p>
+        </div>
+
+        <div class="panel" id="llmPanel">
+          <div class="panel-head"><h3>LLM による分析</h3><span class="muted" id="llmProviderLabel"></span></div>
+          <div class="row llm-ask">
+            <input id="llmQuestion" type="text" placeholder="特に知りたいこと（任意）例: 明るい音なのはどれ？ ジャズに向くのは？" />
+            <button id="llmRun" class="primary">分析する</button>
+            <button id="llmStop" class="ghost hidden">中止</button>
+          </div>
+          <div id="llmOutput" class="llm-output hidden"></div>
+          <details class="llm-prompt">
+            <summary>LLM に渡す内容を見る</summary>
+            <pre id="llmPromptView"></pre>
+          </details>
+          <p class="hint">比較画面で計算した数値（数値比較・帯域別の減衰など）と、サウンド情報（名前・タグ・メモ）を LLM に渡して解説させます。音そのものは渡しません。LLM の解釈なので、試聴とあわせて判断してください。使う LLM は設定画面で切り替えられます。</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- 設定 -->
+    <section id="view-settings" class="view">
+      <div class="panel settings-panel">
+        <div class="panel-head"><h3>LLM 分析</h3></div>
+        <p class="hint">比較画面の「LLM による分析」で使う LLM を選びます。</p>
+        <label class="provider">
+          <input type="radio" name="llmProvider" value="chrome" />
+          <span><b>Chrome 組み込みの LLM（Gemini Nano）</b><br />
+            <small>無料・API キー不要で、PC の中だけで動きます。デスクトップ版の Chrome 148 以降が必要です（空き容量 22 GB・メモリ 16 GB 以上）。小さいモデルなので、解説は簡潔になります。</small></span>
+        </label>
+        <div class="provider-status">
+          <span id="chromeStatus" class="muted">確認しています…</span>
+          <button id="chromePrepare" class="ghost small hidden">モデルを準備（ダウンロード）</button>
+        </div>
+        <label class="provider">
+          <input type="radio" name="llmProvider" value="claude" />
+          <span><b>Claude API</b><br />
+            <small>Anthropic の Claude を使います。分析の質は高くなりますが、API キーが必要で、利用量に応じて料金がかかります。比較結果の数値とサウンド情報を Anthropic に送ります。</small></span>
+        </label>
+        <div class="claude-settings">
+          <label>API キー
+            <input id="claudeKey" type="password" autocomplete="off" placeholder="sk-ant-...（変更するときだけ入力）" />
+          </label>
+          <div class="provider-status">
+            <span id="claudeKeyStatus" class="muted"></span>
+            <button id="claudeKeyClear" class="ghost small hidden">保存したキーを削除</button>
+          </div>
+          <label>モデル <select id="claudeModel"></select></label>
+          <p class="hint">API キーは <code>data/settings.json</code> に保存します（ブラウザには返しません）。画面で設定しない場合は、環境変数 <code>ANTHROPIC_API_KEY</code> を使います。</p>
+        </div>
+        <div class="actions">
+          <button id="settingsSave" class="primary">保存</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- 編集モーダル -->
+  <dialog id="editDialog">
+    <div class="dialog-head">
+      <h3>サウンドの編集</h3>
+      <button class="ghost" id="editClose" aria-label="閉じる">✕</button>
+    </div>
+    <div class="edit-source">
+      <span class="muted" id="editSource"></span>
+      <button id="editFetchSource" class="ghost small hidden">元の音声を取得して前後も表示</button>
+    </div>
+    <p class="hint" id="editTrimNote"></p>
+    <div id="editTrim"></div>
+    <form id="editForm" class="info-form"></form>
+    <div class="actions split">
+      <button id="editDelete" class="danger">削除</button>
+      <button id="editSave" class="primary">保存</button>
+    </div>
+  </dialog>
+
+  <div id="toast" class="toast"></div>
+  <div id="loading" class="loading hidden"><div class="spinner"></div><p id="loadingText">処理中…</p></div>
+
+  <template id="trimTpl">
+    <div data-role="trimWave" class="wave"></div>
+    <div data-role="trimTimeline"></div>
+    <div class="trim-controls">
+      <button data-role="trimPlayRegion" class="primary">▶ 区間を再生</button>
+      <button data-role="trimPlayCursor" class="ghost">▶ カーソル位置から</button>
+      <button data-role="trimStop" class="ghost">■ 停止</button>
+      <span class="muted" data-role="trimCursor"></span>
+      <button data-role="detectCymbal" class="ghost detect-btn" title="シンバルの強打（単発）とピングの候補を検出します">◎ シンバルの候補を検出</button>
+      <label class="zoom">ズーム <input data-role="trimZoom" type="range" min="0" max="2000" value="0" /></label>
+      <label class="zoom gain">縦の拡大 <input data-role="trimGain" type="range" min="0" max="40" value="0" /> <span data-role="trimGainLabel" class="muted">×1</span></label>
+    </div>
+    <div class="trim-controls">
+      <div class="edge-group start">
+        <span class="edge-label">開始</span>
+        <button class="nudge" data-edge="start" data-delta="-0.005" title="5 ms 前へ">◀</button>
+        <input data-role="trimStart" type="number" step="0.001" min="0" />
+        <button class="nudge" data-edge="start" data-delta="0.005" title="5 ms 後ろへ">▶</button>
+        <span class="muted">秒</span>
+        <button data-role="setStartAtCursor" class="ghost small">カーソル位置を開始に</button>
+      </div>
+      <div class="edge-group end">
+        <span class="edge-label">終了</span>
+        <button class="nudge" data-edge="end" data-delta="-0.005" title="5 ms 前へ">◀</button>
+        <input data-role="trimEnd" type="number" step="0.001" min="0" />
+        <button class="nudge" data-edge="end" data-delta="0.005" title="5 ms 後ろへ">▶</button>
+        <span class="muted">秒</span>
+        <button data-role="setEndAtCursor" class="ghost small">カーソル位置を終了に</button>
+      </div>
+      <span class="muted" data-role="trimLen"></span>
+      <button data-role="trimSnap" class="ghost" title="開始位置を、区間内で最初の打音の直前に合わせます">打音に頭出し</button>
+      <button data-role="trimReset" class="ghost">全体に戻す</button>
+    </div>
+    <p class="hint">緑の縦バー（開始）と赤の縦バー（終了）をドラッグして区間を調整します。波形をクリックするとカーソル（再生位置）が移動し、「カーソル位置を開始に／終了に」でバーをその位置へ合わせられます。◀ ▶ は 5 ms ずつ動かします。細かく合わせるときはズームしてください。</p>
+    <div data-role="candPanel" class="cand-panel hidden">
+      <div class="cand-col">
+        <h4><span class="dot strong"></span>強打（単発） <small data-role="candStrongCount"></small></h4>
+        <ul data-role="candStrong" class="cand-list"></ul>
+      </div>
+      <div class="cand-col">
+        <h4><span class="dot ping"></span>ピング <small data-role="candPingCount"></small></h4>
+        <ul data-role="candPing" class="cand-list"></ul>
+      </div>
+      <p class="hint full">候補をクリックすると、開始・終了バーがその区間に移動して拡大表示します。▶ で試聴できます。スコアは条件への当てはまり具合（0〜100）です。検出はルールによる推定のため、必ず試聴して確認してください。</p>
+    </div>
+  </template>
+
+  <template id="infoFormTpl">
+    <div class="form-grid">
+      <div class="image-box">
+        <div class="image-preview" data-role="imagePreview"><span>画像なし</span></div>
+        <input type="url" name="image_source_url" placeholder="画像 URL" />
+        <button type="button" class="ghost small" data-role="clearImage">画像を外す</button>
+      </div>
+      <div class="fields">
+        <label class="full">名前 <input name="name" required placeholder="例: Pearl Reference Snare 14x6.5 センター" /></label>
+        <label>カテゴリ <select name="category"></select></label>
+        <label>サイズ <input name="size" placeholder="例: 14 x 6.5" /></label>
+        <label>メーカー <input name="maker" placeholder="例: Pearl" /></label>
+        <label>モデル <input name="model" placeholder="例: Reference RF1465S" /></label>
+        <label class="full">タグ
+          <div class="tag-input" data-role="tagInput">
+            <input type="text" placeholder="入力して Enter（例: ブラス, オープン, ミュートなし）" list="tagSuggest" />
+          </div>
+        </label>
+        <div class="full webinfo">
+          <div class="row">
+            <input type="search" data-role="webQuery" placeholder="Web 検索する機材名（空欄ならメーカー＋モデル）" />
+            <button type="button" class="ghost" data-role="webSearch">Web から情報取得</button>
+          </div>
+          <div class="row">
+            <input type="url" data-role="webUrl" placeholder="または製品ページの URL を直接指定" />
+            <button type="button" class="ghost" data-role="webFetch">URL から取得</button>
+          </div>
+          <ul class="web-results" data-role="webResults"></ul>
+        </div>
+        <label class="full">説明（Web から取得した内容） <textarea name="description" rows="3"></textarea></label>
+        <label class="full">製品ページ URL <input name="info_url" type="url" /></label>
+        <label class="full">メモ <textarea name="memo" rows="2" placeholder="チューニング、ヘッド、叩き方、録音条件など"></textarea></label>
+      </div>
+    </div>
+  </template>
+  <datalist id="tagSuggest"></datalist>
+
+  <script type="module" src="/js/app.js"></script>
+</body>
+</html>
